@@ -1,4 +1,3 @@
-#include <MIDI.h>
 #include "soc/gpio_struct.h"
 
 // UART0 (GPIO1/3), MIDI (GPIO16/17)
@@ -9,7 +8,7 @@ const uint8_t inputPins[] = {19, 5, 12, 27, 4, 35, 34, 26, 18, 23, 13, 14, 25};
 
 // MIDI-Noten: C2 bis C3 (MIDI 36 bis 48)
 const uint8_t firstMidiNote = 36;
-const uint8_t midiChannel = 1;      // MIDI-Kanal 1
+const uint8_t midiChannel = 1;      // MIDI-Kanal 1 (1-16)
 const uint8_t noteVelocity = 100;   // Lautstärke/Anschlagstärke (0-127)
 
 const int pinCount = sizeof(inputPins) / sizeof(inputPins[0]);
@@ -17,8 +16,14 @@ const int pinCount = sizeof(inputPins) / sizeof(inputPins[0]);
 uint32_t previousLow;
 uint32_t previousHigh;
 
-// MIDI über UART2 auf RX=GPIO16 und TX=GPIO17
-MIDI_CREATE_INSTANCE(HardwareSerial, Serial2, MIDI);
+// Sendet eine einfache MIDI-Note über UART2.
+// MIDI besteht hier aus drei Bytes: Status, Notennummer, Anschlagstärke.
+void sendMidiNote(uint8_t command, uint8_t note, uint8_t velocity) {
+  uint8_t status = command | ((midiChannel - 1) & 0x0F);
+  Serial2.write(status);
+  Serial2.write(note & 0x7F);
+  Serial2.write(velocity & 0x7F);
+}
 
 void setup() {
   Serial.begin(115200);
@@ -39,9 +44,8 @@ void setup() {
     }
   }
 
-  // MIDI-UART mit Standard-MIDI-Baudrate starten
+  // MIDI-UART mit Standard-MIDI-Baudrate starten (31250 Baud)
   Serial2.begin(31250, SERIAL_8N1, 16, 17);
-  MIDI.begin(MIDI_CHANNEL_OMNI);
 
   // Ausgangszustand übernehmen, damit beim Start keine Note ausgelöst wird
   previousLow  = GPIO.in;
@@ -83,11 +87,11 @@ void loop() {
     uint8_t note = firstMidiNote + i;
 
     if (!currentHighState) {
-      MIDI.sendNoteOn(note, noteVelocity, midiChannel);
+      sendMidiNote(0x90, note, noteVelocity); // Note On
       Serial.printf("GPIO %2d: Note On  %u (Velocity %u)\n",
                     pin, note, noteVelocity);
     } else {
-      MIDI.sendNoteOff(note, 0, midiChannel);
+      sendMidiNote(0x80, note, 0); // Note Off
       Serial.printf("GPIO %2d: Note Off %u\n", pin, note);
     }
   }
