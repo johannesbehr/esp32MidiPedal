@@ -3,7 +3,7 @@
 const uint8_t inputPins[] = {19, 5, 12, 27, 4, 35, 34, 26, 18, 23, 13, 14, 25};
 const uint8_t firstMidiNote = 36;
 const uint8_t midiChannel = 1;
-const uint8_t noteVelocity = 100;
+uint8_t noteVelocity = 100;
 const uint32_t debounceMs = 8;
 
 const int pinCount = sizeof(inputPins) / sizeof(inputPins[0]);
@@ -26,7 +26,7 @@ const int testAnalogCount =
 
 bool testDigitalState[testDigitalCount];
 uint32_t lastAnalogReadAt = 0;
-const uint32_t analogIntervalMs = 5000;
+const uint32_t analogIntervalMs = 330;
 
 void sendMidiNote(uint8_t command, uint8_t note, uint8_t velocity) {
   uint8_t status = command | ((midiChannel - 1) & 0x0F);
@@ -88,13 +88,48 @@ void testFreeAnalogPins(uint32_t now) {
   if ((uint32_t)(now - lastAnalogReadAt) < analogIntervalMs) return;
   lastAnalogReadAt = now;
 
-  Serial.println("--- Analogeingangstest ---");
-  for (int i = 0; i < testAnalogCount; i++) {
+  //Serial.println("--- Analogeingangstest ---");
+  for (int i = 3; i < testAnalogCount; i++) {
     uint8_t pin = testAnalogPins[i];
     int value = analogRead(pin);
     Serial.printf("GPIO %2u ADC: %d\n", pin, value);
   }
 }
+
+/*
+void readVolume(uint32_t now){
+  if ((uint32_t)(now - lastAnalogReadAt) < analogIntervalMs) return;
+  lastAnalogReadAt = now;
+  int value = analogRead(39);
+  Serial.printf("ADC: %d\n", value);
+  noteVelocity = (value * 4) / 25; 
+
+  if(noteVelocity>127){
+    noteVelocity = 127;
+  }
+
+}*/
+
+void readVolume(uint32_t now){
+  if ((uint32_t)(now - lastAnalogReadAt) < analogIntervalMs) return;
+  lastAnalogReadAt = now;
+
+  int value = analogRead(39);
+ // Serial.printf("ADC: %d\n", value);
+
+  // ADC 0..800 auf MIDI 0..127 abbilden
+  float normalized = (float)value / 800.0f;
+
+  // Nichtlineare Kennlinie korrigieren
+  normalized = sqrtf(normalized);
+
+  noteVelocity = (int)(normalized * 127.0f);
+
+  if(noteVelocity > 127) noteVelocity = 127;
+  if(noteVelocity < 0) noteVelocity = 0;
+}
+
+
 
 void loop() {
   uint32_t now = millis();
@@ -125,6 +160,7 @@ void loop() {
   }
 
   // Freie GPIOs nebenbei testen; blockiert die MIDI-Abfrage nicht.
-  testFreeDigitalPins();
-  testFreeAnalogPins(now);
+ // testFreeDigitalPins();
+ // testFreeAnalogPins(now);
+ readVolume(now);
 }
